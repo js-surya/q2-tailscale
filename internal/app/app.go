@@ -64,6 +64,10 @@ type App struct {
 	authURL  string           // the last sign-in link shown
 	signedAt time.Time        // when it was signed in with, for the QR page's minute
 
+	holdMu    sync.Mutex
+	holdMode  string    // timed Smart Wi-Fi override: "30m" or "1h"
+	holdUntil time.Time // monotonic-comparable deadline via a.now()
+
 	note   string    // what Taildrop last brought, for the menu
 	noteAt time.Time // when
 }
@@ -97,6 +101,59 @@ func (a *App) now() time.Time {
 		return a.Now()
 	}
 	return time.Now()
+}
+
+// WifiHoldStatus returns the active Smart Wi-Fi override ("off", "30m", "1h", "always") and any
+// remaining timed duration. Timed holds expire back to "off" cleanly.
+func (a *App) WifiHoldStatus() (string, time.Duration) {
+	if config.LoadSettings(a.Dir).WifiHold == "always" {
+		return "always", 0
+	}
+	a.holdMu.Lock()
+	defer a.holdMu.Unlock()
+	if !a.holdUntil.IsZero() {
+		if left := a.holdUntil.Sub(a.now()); left > 0 {
+			return a.holdMode, left
+		}
+		a.holdMode, a.holdUntil = "", time.Time{}
+	}
+	return "off", 0
+}
+
+// SetWifiHold updates the Smart Wi-Fi override ("off", "30m", "1h", "always") and reconciles
+// /tmp/q2-<id>.state immediately.
+func (a *App) SetWifiHold(mode string) error {
+	if mode == "" {
+		mode = "off"
+	}
+	var dur time.Duration
+	switch mode {
+	case "off", "always":
+	case "30m":
+		dur = 30 * time.Minute
+	case "1h":
+		dur = time.Hour
+	default:
+		return fmt.Errorf("unknown keep Wi-Fi mode %q", mode)
+	}
+	s := config.LoadSettings(a.Dir)
+	if mode == "always" {
+		s.WifiHold = "always"
+	} else {
+		s.WifiHold = ""
+	}
+	if err := config.SaveSettings(a.Dir, s); err != nil {
+		return err
+	}
+	a.holdMu.Lock()
+	if dur > 0 {
+		a.holdMode, a.holdUntil = mode, a.now().Add(dur)
+	} else {
+		a.holdMode, a.holdUntil = "", time.Time{}
+	}
+	a.holdMu.Unlock()
+	a.Reconcile()
+	return nil
 }
 
 func (a *App) logf(format string, args ...any) {
@@ -189,6 +246,11 @@ func (a *App) Reconcile() {
 		state = "bar=warn\n" // the icon with its red mark
 	case st.State == "Running":
 		state = "bar=on\n"
+	}
+	if !off {
+		if mode, _ := a.WifiHoldStatus(); mode != "off" {
+			state += "hold=1\nwifi_hold=1\n"
+		}
 	}
 	a.out.Lock()
 	if !a.stopping && state != a.wrote { // written when it changes, not every check-up

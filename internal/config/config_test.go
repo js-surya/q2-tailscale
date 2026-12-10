@@ -251,3 +251,22 @@ func TestAppsSettings(t *testing.T) {
 		t.Fatalf("not kept: %+v", s)
 	}
 }
+
+func TestWifiHoldSetting(t *testing.T) {
+	dir := t.TempDir()
+	if got := LoadSettings(dir).WifiHold; got != "" {
+		t.Fatalf("default wifihold %q", got)
+	}
+	s := LoadSettings(dir)
+	s.WifiHold = "always"
+	if err := SaveSettings(dir, s); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "settings")); !strings.Contains(string(b), "wifihold=always\n") || LoadSettings(dir).WifiHold != "always" {
+		t.Fatalf("saved %q (%q)", b, LoadSettings(dir).WifiHold)
+	}
+	os.WriteFile(filepath.Join(dir, "settings"), []byte("wifihold=30m\n"), 0o644)
+	if got := LoadSettings(dir).WifiHold; got != "" {
+		t.Fatalf("timed value persisted unexpectedly: %q", got)
+	}
+}

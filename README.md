@@ -34,7 +34,9 @@ affiliated with or endorsed by Tailscale.
 - **Renew before the sign-in expires:** a week before the Q2's key expires, its page says so, the
   status bar icon gets its warning mark, and **Renew Sign-In** asks for a new sign-in by QR code while it
   stays connected, keeping its name and Tailscale IP.
-- **Follows Wi-Fi:** starts when Wi-Fi connects, stops when it goes (or only when you open it).
+- **Follows Wi-Fi:** starts when Wi-Fi connects, stops when it goes (or only when you open it). On
+  firmware with `wifihold` support, Settings also offers **Keep Wi-Fi On** (**30 Minutes**,
+  **1 Hour**, or **Always**) so the Q2 stays reachable while playback is paused.
 
 ## Security
 
@@ -105,7 +107,10 @@ asks no router for open ports (UPnP, NAT-PMP, PCP), so its traffic wakes the rad
   control the Q2 from Shanling's app, turn it off in **System settings → Wireless → SyncLink**, below
   the Bluetooth switch (or set it to Bluetooth).
 - Files sent with Taildrop arrive only while the Q2's Wi-Fi is on. Opening the app's page turns it on.
-- Big Taildrop files: turn **Smart Wi-Fi** off until they arrive, or it may cut the transfer.
+- **Keep Wi-Fi On (Settings):** on firmware that supports `wifihold`, pick **30 Minutes**, **1 Hour**,
+  or **Always** to stay reachable for Taildrop, Q2 apps, or `q2remote` even when music is paused.
+  Timed holds revert to **Off** automatically when they expire; **Always** stays saved across restarts.
+- Big Taildrop files: turn **Smart Wi-Fi** off (or set **Keep Wi-Fi On**) until they arrive, or it may cut the transfer.
 
 ## Q2 apps on Tailscale
 

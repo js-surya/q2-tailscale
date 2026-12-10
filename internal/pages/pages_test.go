@@ -44,9 +44,12 @@ type world struct {
 	renews  int
 	paths   map[netip.Addr]string // how each machine is reached, nil: not known
 	now     time.Time
-	taken   map[uint16]bool
-	ons     []bool // each SetOn
-	caps    string // the firmware's /tmp/q2-addon.caps
+	taken    map[uint16]bool
+	ons      []bool // each SetOn
+	caps     string // the firmware's /tmp/q2-addon.caps
+	holdMode string
+	holdLeft time.Duration
+	holdSet  []string
 }
 
 func newWorld(t *testing.T, st node.Status) *world {
@@ -62,6 +65,24 @@ func newWorld(t *testing.T, st node.Status) *world {
 		Now:      func() time.Time { return w.now },
 		Caps:     func() string { return w.caps },
 		Version:  "q2-v0.1",
+		WifiHold: func() (string, time.Duration) {
+			if w.holdMode == "" {
+				return "off", 0
+			}
+			return w.holdMode, w.holdLeft
+		},
+		SetWifiHold: func(mode string) error {
+			w.holdSet = append(w.holdSet, mode)
+			w.holdMode = mode
+			if mode == "30m" {
+				w.holdLeft = 30 * time.Minute
+			} else if mode == "1h" {
+				w.holdLeft = time.Hour
+			} else {
+				w.holdLeft = 0
+			}
+			return nil
+		},
 		SetOn: func(_ context.Context, on bool) error {
 			w.ons = append(w.ons, on)
 			s := config.LoadSettings(w.dir)
@@ -587,5 +608,33 @@ func TestMachinesShowThePath(t *testing.T) {
 	w.paths = map[netip.Addr]string{nas.IP: "direct"}
 	if r := w.h("machines", nil); len(r.Rows) != 3 {
 		t.Fatalf("no relay, no tip: %+v", r.Rows)
+	}
+}
+
+func TestKeepWifiOnMenuRequiresCapsAndSwitchesModes(t *testing.T) {
+	w := newWorld(t, running(nas))
+	if r := w.h("settings", nil); slices.ContainsFunc(r.Rows, func(row q2spot.Row) bool { return row.URI == "wifihold" }) {
+		t.Fatalf("shown without wifihold cap: %+v", r.Rows)
+	}
+	w.caps = "switch wifihold"
+	r := w.h("settings", nil)
+	idx := slices.IndexFunc(r.Rows, func(row q2spot.Row) bool { return row.URI == "wifihold" })
+	if idx < 0 || r.Rows[idx].Title != "Keep Wi-Fi On" || r.Rows[idx].Subtitle != "Off" {
+		t.Fatalf("settings row: %+v", r.Rows)
+	}
+	if r := w.h("setwifihold", []string{"30m"}); r.Status != "ok" || r.Message != "Keeping Wi-Fi on for 30 minutes" {
+		t.Fatalf("set 30m: %+v", r)
+	}
+	w.holdLeft = 14*time.Minute + 20*time.Second
+	opts := w.h("wifihold", nil)
+	if len(opts.Rows) != 4 || opts.Rows[1].Title != "✓ 30 Minutes" || opts.Rows[1].Subtitle != "15m left" || opts.Rows[1].Context != "30m" {
+		t.Fatalf("wifihold options: %+v", opts.Rows)
+	}
+	r = w.h("settings", nil)
+	if r.Rows[idx].Subtitle != "15m left" {
+		t.Fatalf("subtitle: %q", r.Rows[idx].Subtitle)
+	}
+	if r := w.h("setwifihold", []string{"always"}); r.Status != "ok" || !slices.Equal(w.holdSet, []string{"30m", "always"}) {
+		t.Fatalf("set always: %+v %v", r, w.holdSet)
 	}
 }

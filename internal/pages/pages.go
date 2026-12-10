@@ -43,8 +43,10 @@ type Deps struct {
 	Caps     func() string                     // the firmware's /tmp/q2-addon.caps (FirmwareCaps)
 	Restart  func()                            // the app starts over, its changes undone first (Send Logs)
 	Version  string                            // the app's, for About
-	Dev      func() bool                       // a developer firmware (q2remote there): its option shown
-	Shared   func() ([]SharedApp, string)      // app pages on the tailnet now, and a note (HTTPS off, not yet connected)
+	Dev         func() bool                       // a developer firmware (q2remote there): its option shown
+	Shared      func() ([]SharedApp, string)      // app pages on the tailnet now, and a note (HTTPS off, not yet connected)
+	WifiHold    func() (string, time.Duration)    // active Keep Wi-Fi On mode and remaining timed duration
+	SetWifiHold func(string) error                // set Keep Wi-Fi On mode ("off", "30m", "1h", "always")
 }
 
 // SharedApp is a running card app's page on the tailnet, and the address to open it at.
@@ -200,9 +202,62 @@ func Handler(d Deps) q2spot.Handler {
 			if d.Dev != nil && d.Dev() { /* a developer firmware: its option, nowhere else */
 				rows = append(rows, toggle(d.Caps(), "remote", "q2remote over Tailscale", s.Remote))
 			}
+			if slices.Contains(strings.Fields(d.Caps()), "wifihold") && d.SetWifiHold != nil {
+				mode := "off"
+				var left time.Duration
+				if d.WifiHold != nil {
+					mode, left = d.WifiHold()
+				}
+				rows = append(rows, q2spot.Row{Kind: "list", URI: "wifihold", Title: "Keep Wi-Fi On", Subtitle: wifiHoldLabel(mode, left)})
+			}
 			rows = append(rows, q2spot.Row{Kind: "list", URI: "about", Title: "About"},
 				q2spot.Row{Kind: "action", URI: "signout", Title: "Sign Out"})
 			return ok(rows...)
+		case "wifihold":
+			if d.SetWifiHold == nil {
+				return fail("Unavailable")
+			}
+			cur := "off"
+			var left time.Duration
+			if d.WifiHold != nil {
+				cur, left = d.WifiHold()
+			}
+			opts := []struct{ mode, title, sub string }{
+				{"off", "Off", "Use Smart Wi-Fi's idle timer"},
+				{"30m", "30 Minutes", ""},
+				{"1h", "1 Hour", ""},
+				{"always", "Always", "Keep Wi-Fi up while Tailscale runs"},
+			}
+			var rows []q2spot.Row
+			for _, o := range opts {
+				title, sub := o.title, o.sub
+				if o.mode == cur {
+					title = "✓ " + title
+					if (o.mode == "30m" || o.mode == "1h") && left > 0 {
+						sub = wifiHoldLabel(o.mode, left)
+					}
+				}
+				rows = append(rows, q2spot.Row{Kind: "action", URI: "setwifihold", Title: title, Subtitle: sub, Context: o.mode})
+			}
+			return ok(rows...)
+		case "setwifihold":
+			if d.SetWifiHold == nil {
+				return fail("Unavailable")
+			}
+			mode := arg(0)
+			if err := d.SetWifiHold(mode); err != nil {
+				return fail("Couldn't set Keep Wi-Fi On: %v", err)
+			}
+			switch mode {
+			case "30m":
+				return say("Keeping Wi-Fi on for 30 minutes")
+			case "1h":
+				return say("Keeping Wi-Fi on for 1 hour")
+			case "always":
+				return say("Keeping Wi-Fi on always")
+			default:
+				return say("Keep Wi-Fi On off")
+			}
 		case "remote": // q2remote through the tailnet, set at the app's start: saved, then it starts over
 			if d.Dev == nil || !d.Dev() {
 				return fail("Only on a developer firmware")
@@ -414,6 +469,21 @@ func onOff(on bool) string {
 		return "On"
 	}
 	return "Off"
+}
+
+func wifiHoldLabel(mode string, left time.Duration) string {
+	switch mode {
+	case "always":
+		return "Always"
+	case "30m", "1h":
+		mins := int((left + time.Minute - 1) / time.Minute)
+		if mins < 1 {
+			mins = 1
+		}
+		return fmt.Sprintf("%dm left", mins)
+	default:
+		return "Off"
+	}
 }
 
 // menu is the app's first page: the switch, the state, what Taildrop just brought, sign-in while signed

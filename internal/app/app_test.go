@@ -664,3 +664,49 @@ func TestRenewingShowsTheCode(t *testing.T) {
 		t.Fatalf("state %q", got)
 	}
 }
+
+func TestWifiHoldInStateFile(t *testing.T) {
+	now := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	w := newWorld(t, running(nas))
+	w.app.Now = func() time.Time { return now }
+
+	w.app.Reconcile()
+	if got := w.file("q2-tailscale.state"); got != "bar=on\n" {
+		t.Fatalf("default state %q", got)
+	}
+
+	if err := w.app.SetWifiHold("30m"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, left := w.app.WifiHoldStatus(); mode != "30m" || left != 30*time.Minute {
+		t.Fatalf("status %q %v", mode, left)
+	}
+	if got := w.file("q2-tailscale.state"); got != "bar=on\nhold=1\nwifi_hold=1\n" {
+		t.Fatalf("30m state %q", got)
+	}
+
+	now = now.Add(31 * time.Minute)
+	w.app.Reconcile()
+	if mode, _ := w.app.WifiHoldStatus(); mode != "off" {
+		t.Fatalf("expired mode %q", mode)
+	}
+	if got := w.file("q2-tailscale.state"); got != "bar=on\n" {
+		t.Fatalf("expired state %q", got)
+	}
+
+	if err := w.app.SetWifiHold("always"); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.file("q2-tailscale.state"); got != "bar=on\nhold=1\nwifi_hold=1\n" {
+		t.Fatalf("always state %q", got)
+	}
+
+	// Turning Tailscale off clears .state (so wifi_hold=1 drops as well).
+	s := config.LoadSettings(w.dir)
+	s.Off = true
+	config.SaveSettings(w.dir, s)
+	w.app.Reconcile()
+	if got := w.file("q2-tailscale.state"); got != "" {
+		t.Fatalf("off state %q", got)
+	}
+}

@@ -3,7 +3,8 @@
 //	settings      key=value lines: hostname (the device's name on the tailnet), ports (extra ports every
 //	              machine listens on, comma-separated, beyond DefaultPorts), connect=off (Tailscale turned
 //	              off on the page: signed in, not connected), autostart=off (not started with Wi-Fi),
-//	              save (Taildrop's folder on the card), logs=on (Tailscale's own logs sent to it)
+//	              save (Taildrop's folder on the card), logs=on (Tailscale's own logs sent to it),
+//	              wifihold=always (override Smart Wi-Fi while Tailscale is enabled)
 //	q2app         Q2 Pod's file for the app; its wifi=1 line starts it with Wi-Fi (AutoStart)
 //	forwards.txt  "<local port> <machine or Tailscale IP> <port>" lines, # comments: 127.0.0.1:<local port>
 //	              goes to that machine's port
@@ -40,6 +41,7 @@ type Settings struct {
 	Remote   bool     // q2remote passed through the tailnet (developer firmware only); off unless chosen
 	Apps     bool     // running card apps' pages passed on to the owner's devices on the tailnet; off unless chosen
 	HTTPS    bool     // and over HTTPS, at the node's ts.net name, when the tailnet has HTTPS on
+	WifiHold string   // persistent Smart Wi-Fi override: "always" when chosen, else ""
 }
 
 // DefaultSave is the folder on the card Taildrop files go to unless the settings say otherwise.
@@ -160,6 +162,10 @@ func LoadSettings(dir string) Settings {
 			s.Apps = strings.TrimSpace(v) == "on"
 		case "https":
 			s.HTTPS = strings.TrimSpace(v) == "on"
+		case "wifihold":
+			if strings.TrimSpace(v) == "always" {
+				s.WifiHold = "always"
+			}
 		}
 	}
 	return s
@@ -192,6 +198,9 @@ func SaveSettings(dir string, s Settings) error {
 	}
 	if s.HTTPS {
 		text += "https=on\n"
+	}
+	if s.WifiHold == "always" {
+		text += "wifihold=always\n"
 	}
 	return writeWhole(filepath.Join(dir, "settings"), []byte(text))
 }
