@@ -353,7 +353,7 @@ func TestAbout(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Version | q2-v0.1",
-		"Made by | Syntax-Error",
+		"Made by | js-surya",
 		"Thanks | DiamondBond & the Q2 Pod community",
 		"Thanks — andsuor | QR code & launcher, from q2-subsonic",
 		"Tailscale | © Tailscale Inc. · BSD-3-Clause",

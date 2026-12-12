@@ -438,7 +438,7 @@ func about(version string) q2spot.Reply {
 	row := func(title, sub string) q2spot.Row { return q2spot.Row{Kind: "info", Title: title, Subtitle: sub} }
 	return ok(
 		row("Version", version),
-		row("Made by", "Syntax-Error"),
+		row("Made by", "js-surya"),
 		row("Thanks", "DiamondBond & the Q2 Pod community"),
 		row("Thanks — andsuor", "QR code & launcher, from q2-subsonic"),
 		row("Tailscale", "© Tailscale Inc. · BSD-3-Clause"),
