@@ -141,7 +141,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 				return n.Paths(c)
 			}, Stop: stop, SetOn: a.SetOn, Version: version,
 			Restart: func() { again.Store(true); stop() }, Dev: func() bool { return remote.Available(os.Stat) },
-			Shared: func() ([]pages.SharedApp, string) { return sharedApps(n.Status(), apps.Shared(), appsNote.Load().(string)) }})
+			WifiHold: a.WifiHoldStatus, SetWifiHold: a.SetWifiHold,
+			Shared: func() ([]pages.SharedApp, string) {
+				return sharedApps(n.Status(), apps.Shared(), appsNote.Load().(string))
+			}})
 		if err := q2spot.Serve(ctx, *socket, h); err != nil {
 			logf("page socket: %v", err)
 		}
