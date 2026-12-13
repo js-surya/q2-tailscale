@@ -459,8 +459,8 @@ func TestSaveToRejectsDotDot(t *testing.T) {
 // the app, as Tailscale's logs are set at its start.
 func TestSendLogsSwitchSavesAndRestarts(t *testing.T) {
 	w := newWorld(t, running())
-	restarts := 0
-	w.h = Handler(Deps{App: w.app, Dir: w.dir, Caps: func() string { return "switch" }, Restart: func() { restarts++ }})
+	var restarts atomic.Int32
+	w.h = Handler(Deps{App: w.app, Dir: w.dir, Caps: func() string { return "switch" }, Restart: func() { restarts.Add(1) }})
 	r := w.h("settings", nil)
 	if len(r.Rows) < 2 || r.Rows[1].URI != "logs" || r.Rows[1].Title != "Send Logs to Tailscale" || r.Rows[1].Subtitle != "off" {
 		t.Fatalf("%+v", r.Rows)
@@ -469,11 +469,11 @@ func TestSendLogsSwitchSavesAndRestarts(t *testing.T) {
 		t.Fatalf("%+v %+v", r, config.LoadSettings(w.dir))
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for restarts == 0 && time.Now().Before(deadline) {
+	for restarts.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if restarts != 1 {
-		t.Fatalf("restarts %d", restarts)
+	if restarts.Load() != 1 {
+		t.Fatalf("restarts %d", restarts.Load())
 	}
 	w.h("logs", nil)
 	if config.LoadSettings(w.dir).Logs {
@@ -484,7 +484,7 @@ func TestSendLogsSwitchSavesAndRestarts(t *testing.T) {
 // The developer row shows on a developer firmware only, and its switch saves and restarts.
 func TestRemoteRowOnlyOnDeveloperFirmware(t *testing.T) {
 	w := newWorld(t, running())
-	restarts := 0
+	var restarts atomic.Int32
 	has := func(r q2spot.Reply) bool {
 		for _, row := range r.Rows {
 			if row.URI == "remote" {
@@ -501,7 +501,7 @@ func TestRemoteRowOnlyOnDeveloperFirmware(t *testing.T) {
 		t.Fatal("switched on a release firmware")
 	}
 	w.h = Handler(Deps{App: w.app, Dir: w.dir, Caps: func() string { return "switch" }, Dev: func() bool { return true },
-		Restart: func() { restarts++ }})
+		Restart: func() { restarts.Add(1) }})
 	if !has(w.h("settings", nil)) {
 		t.Fatal("not shown on a developer firmware")
 	}
@@ -510,11 +510,11 @@ func TestRemoteRowOnlyOnDeveloperFirmware(t *testing.T) {
 		t.Fatal("not saved")
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for restarts == 0 && time.Now().Before(deadline) {
+	for restarts.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if restarts != 1 {
-		t.Fatalf("restarts %d", restarts)
+	if restarts.Load() != 1 {
+		t.Fatalf("restarts %d", restarts.Load())
 	}
 }
 
@@ -522,9 +522,9 @@ func TestRemoteRowOnlyOnDeveloperFirmware(t *testing.T) {
 // open each at, and each switch saves and restarts.
 func TestAppsOnTailscale(t *testing.T) {
 	w := newWorld(t, running())
-	restarts := 0
+	var restarts atomic.Int32
 	shared := []SharedApp{{Name: "EQ Studio", Address: "https://q2-pod.tail1234.ts.net:8020"}}
-	w.h = Handler(Deps{App: w.app, Dir: w.dir, Caps: func() string { return "switch" }, Restart: func() { restarts++ },
+	w.h = Handler(Deps{App: w.app, Dir: w.dir, Caps: func() string { return "switch" }, Restart: func() { restarts.Add(1) },
 		Shared: func() ([]SharedApp, string) { return shared, "" }})
 	rows := func() string { return strings.Join(titles(w.h("settings", nil)), "|") }
 	if strings.Contains(rows(), "Use HTTPS") || !strings.Contains(rows(), "switch:Q2 Apps on Tailscale") {
@@ -546,10 +546,10 @@ func TestAppsOnTailscale(t *testing.T) {
 	if r := w.h("sharedapps", nil); !strings.HasPrefix(r.Rows[0].Title, "None running") {
 		t.Fatalf("%+v", r.Rows)
 	}
-	for end := time.Now().Add(2 * time.Second); restarts < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(2 * time.Second); restarts.Load() < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 	}
-	if restarts != 2 {
-		t.Fatalf("restarts %d", restarts)
+	if restarts.Load() != 2 {
+		t.Fatalf("restarts %d", restarts.Load())
 	}
 }
 
