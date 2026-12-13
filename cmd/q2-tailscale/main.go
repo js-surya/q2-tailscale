@@ -40,7 +40,7 @@ import (
 	"tailscale.com/logtail"
 )
 
-const version = "q2-v0.11"
+const version = "q2-v0.12"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
