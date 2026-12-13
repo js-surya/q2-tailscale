@@ -3,6 +3,7 @@
 package node
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"net"
@@ -367,19 +368,27 @@ func (n *TSNet) Logout(ctx context.Context) error {
 
 // PathOf is how a machine is reached now, as tailscale status shows it: "direct", "via relay (fra)"
 // (Tailscale's relay servers, by region) or "via peer relay"; "" without recent traffic to it, when
-// the path isn't known. Read from the status tsnet keeps anyway: nothing is sent to find it.
+// the path isn't known. " · post-quantum" follows when the session used Tailscale 1.106's hybrid
+// post-quantum handshake (ML-KEM-768), as tailscale status's hybrid-pq. Read from the status tsnet
+// keeps anyway: nothing is sent to find it.
 func PathOf(p *ipnstate.PeerStatus) string {
+	path := ""
 	switch {
 	case !p.Active:
 		return ""
 	case p.CurAddr != "":
-		return "direct"
+		path = "direct"
 	case p.PeerRelay != "":
-		return "via peer relay"
+		path = "via peer relay"
 	case p.Relay != "":
-		return "via relay (" + p.Relay + ")"
+		path = "via relay (" + p.Relay + ")"
+	default:
+		return ""
 	}
-	return ""
+	if cmp.Or(p.LastProtocol, p.Protocol) == ipnstate.ProtocolWireGuardV1TSPQHybridV1 {
+		path += " · post-quantum"
+	}
+	return path
 }
 
 // Paths is each machine's path now (PathOf), by its Tailscale IPv4 address; read on demand, as the

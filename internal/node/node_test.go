@@ -172,6 +172,11 @@ func TestPathOf(t *testing.T) {
 		{ipnstate.PeerStatus{Active: true, PeerRelay: "100.64.0.9:7777:1", Relay: "fra"}, "via peer relay"},
 		{ipnstate.PeerStatus{Relay: "fra"}, ""}, // idle
 		{ipnstate.PeerStatus{Active: true}, ""},
+		// Tailscale 1.106's post-quantum handshake (ML-KEM-768), named as tailscale status names it
+		{ipnstate.PeerStatus{Active: true, CurAddr: "203.0.113.7:41641", Protocol: ipnstate.ProtocolWireGuardV1TSPQHybridV1}, "direct · post-quantum"},
+		{ipnstate.PeerStatus{Active: true, Relay: "fra", LastProtocol: ipnstate.ProtocolWireGuardV1TSPQHybridV1}, "via relay (fra) · post-quantum"},
+		{ipnstate.PeerStatus{Active: true, CurAddr: "203.0.113.7:41641", Protocol: ipnstate.ProtocolWireGuardV1}, "direct"},
+		{ipnstate.PeerStatus{Relay: "fra", LastProtocol: ipnstate.ProtocolWireGuardV1TSPQHybridV1}, ""}, // idle: no path to label
 	} {
 		if got := PathOf(&c.p); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.p, got, c.want)

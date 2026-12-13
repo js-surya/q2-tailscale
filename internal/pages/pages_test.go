@@ -609,6 +609,17 @@ func TestMachinesShowThePath(t *testing.T) {
 	if r := w.h("machines", nil); len(r.Rows) != 3 {
 		t.Fatalf("no relay, no tip: %+v", r.Rows)
 	}
+
+	// a post-quantum session (node.PathOf) shows so, and a relayed one still gets the tip
+	w.paths = map[netip.Addr]string{nas.IP: "direct · post-quantum", tv.IP: "via relay (fra) · post-quantum"}
+	r = w.h("machines", nil)
+	if r.Rows[1].Subtitle != "100.101.1.2 · online · direct · post-quantum" ||
+		r.Rows[2].Subtitle != "100.101.1.4 · online · via relay (fra) · post-quantum" {
+		t.Fatalf("%+v", r.Rows)
+	}
+	if last := r.Rows[len(r.Rows)-1]; len(r.Rows) != 4 || !strings.HasPrefix(last.Title, "Relayed:") {
+		t.Fatalf("tip: %+v", r.Rows)
+	}
 }
 
 func TestKeepWifiOnMenuRequiresCapsAndSwitchesModes(t *testing.T) {
