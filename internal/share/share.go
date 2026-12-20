@@ -88,13 +88,17 @@ func readPid(path string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(b)))
 }
 
-// appName is the name its q2app shows, else its id.
+// appName is the name its q2app shows, else its id. The app's folder is .q2/apps/<id> once Q2 Pod
+// has moved it there (a q2app with relocatable=1), else .<id> at the card's root: the moved one first,
+// as Q2 Pod reads them.
 func appName(card, id string) string {
-	b, _ := os.ReadFile(filepath.Join(card, "."+id, "q2app"))
-	for _, line := range strings.Split(string(b), "\n") {
-		if k, v, ok := strings.Cut(strings.TrimRight(line, "\r"), "="); ok && strings.TrimSpace(k) == "name" {
-			if v = strings.TrimSpace(v); v != "" {
-				return v
+	for _, dir := range []string{filepath.Join(card, ".q2", "apps", id), filepath.Join(card, "."+id)} {
+		b, _ := os.ReadFile(filepath.Join(dir, "q2app"))
+		for _, line := range strings.Split(string(b), "\n") {
+			if k, v, ok := strings.Cut(strings.TrimRight(line, "\r"), "="); ok && strings.TrimSpace(k) == "name" {
+				if v = strings.TrimSpace(v); v != "" {
+					return v
+				}
 			}
 		}
 	}

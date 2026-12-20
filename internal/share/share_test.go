@@ -159,3 +159,22 @@ func TestManagerFollowsApps(t *testing.T) {
 	waitFor(t, "still shared", func() bool { return len(m.Shared()) == 0 })
 	waitFor(t, "still listening", func() bool { _, err := net.Dial("tcp", tn.addr(p)); return err != nil })
 }
+
+// An app Q2 Pod moved into .q2/apps (its q2app says relocatable=1) keeps its name, and the moved
+// copy's name wins while both folders are there.
+func TestNamesAnAppMovedIntoQ2Apps(t *testing.T) {
+	q := newQ2(t)
+	q.app("deck", "", "addr=192.168.1.20:8010\n", 41)
+	moved := filepath.Join(q.card, ".q2", "apps", "deck")
+	os.MkdirAll(moved, 0o755)
+	os.WriteFile(filepath.Join(moved, "q2app"), []byte("name=Deck\nrelocatable=1\n"), 0o644)
+	q.app("eq-studio", "Old Name", "addr=192.168.1.20:8020\n", 42)
+	both := filepath.Join(q.card, ".q2", "apps", "eq-studio")
+	os.MkdirAll(both, 0o755)
+	os.WriteFile(filepath.Join(both, "q2app"), []byte("name=EQ Studio\r\nrelocatable=1\r\n"), 0o644)
+	got := Running(q.tmp, q.card, alive(41, 42))
+	want := []App{{ID: "deck", Name: "Deck", Port: 8010}, {ID: "eq-studio", Name: "EQ Studio", Port: 8020}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %+v", got)
+	}
+}
